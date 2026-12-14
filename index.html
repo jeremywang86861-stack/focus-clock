@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>山间 · 专注钟</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#183f39;background:linear-gradient(#c5e2de,#fff2d3 64%);min-height:100svh;font:16px system-ui,sans-serif;display:flex;flex-direction:column}
+body.rest{background:linear-gradient(#bfd6ee,#f9e3dc 64%)}
+.land{position:fixed;bottom:0;width:100%;height:42vh;z-index:-1}
+header,nav,section{display:flex;align-items:center;justify-content:space-between}
+header{padding:clamp(20px,4vw,54px) 6%;font-size:14px}
+strong{font-size:19px;letter-spacing:2px}
+main{width:min(92%,420px);margin:auto;text-align:center;padding:26px 0 12vh}
+nav{padding:5px;background:#ffffff65;border-radius:40px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;border-radius:40px;padding:12px 0;flex:1}
+button:hover{background:#ffffff80}
+button[aria-pressed=true],#toggle{background:#17493f;color:white}
+#toggle:hover{background:#286554}
+#time{font:bold clamp(68px,19vw,126px)/1.2 Arial,sans-serif;letter-spacing:-.055em;margin:32px 0 8px;font-variant-numeric:tabular-nums}
+.track{height:5px;background:#17493f20;border-radius:9px;overflow:hidden;margin:0 8%}
+#fill{background:#22796a;height:100%}
+p{letter-spacing:2px;font-size:15px;margin:24px 0 32px}
+section{gap:12px;max-width:300px;margin:auto}
+section button{background:#fffbe9;padding:16px 0;box-shadow:0 5px 18px #143e3614}
+#toggle{flex:2}
+@media(max-height:580px){.land{height:20vh}main{padding:0 0 30px}#time{font-size:72px;margin-top:10px}p{margin:12px}}
+</style>
+<svg class="land" viewBox="0 0 1440 400" preserveAspectRatio="none" aria-hidden="true">
+<path fill="#acc9b7" d="M0 20L110 68 155 62 340 160 512 200 700 255 940 180 1060 178 1250 89 1290 95 1440 23V400H0Z"/>
+<path fill="#79a998" d="M0 85Q180 108 330 218T800 274Q940 255 1130 161T1440 80V400H0Z"/>
+<path fill="#50877d" d="M0 134L135 198 205 203 420 272 735 328 1050 270 1295 165 1440 139V400H0Z"/>
+<path fill="#316860" d="M0 210Q280 231 530 332T1040 325T1440 236V400H0Z"/>
+<path fill="#17493f" d="M0 262Q250 345 630 380T1440 290V400H0Z"/>
+</svg>
+<header><strong>山间</strong><span>今日专注　<b id="count">0</b> 轮</span></header>
+<main>
+<nav aria-label="计时模式">
+<button aria-pressed="true">专注</button><button aria-pressed="false">短休息</button><button aria-pressed="false">长休息</button>
+</nav>
+<div id="time" role="timer">25:00</div>
+<div class="track"><div id="fill"></div></div>
+<p role="status" id="status">把这段时间留给一件事</p>
+<section><button id="toggle">开始专注</button><button id="reset">重置</button></section>
+</main>
+<script>
+const find = id => document.getElementById(id);
+const modes = [...document.querySelectorAll('nav button')];
+const durations = [25, 5, 15].map(minutes => minutes * 60000);
+let mode = 0, remaining = durations[0], deadline = 0;
+let day, count = 0, sound;
+function updateDay() {
+  const today = new Date().toDateString();
+  if (day === today) return;
+  day = today;
+  count = 0;
+  try {
+    const saved = JSON.parse(localStorage.getItem('mountain-focus'));
+    if (saved?.day === day) count = saved.count;
+  } catch {}
+  find('count').textContent = count;
+}
+function chime() {
+  if (!sound) return;
+  for (const [index, frequency] of [523, 784].entries()) {
+    const note = sound.createOscillator(), volume = sound.createGain();
+    const start = sound.currentTime + index * .24;
+    note.frequency.value = frequency;
+    volume.gain.setValueAtTime(.12, start);
+    volume.gain.exponentialRampToValueAtTime(.001, start + .85);
+    note.connect(volume).connect(sound.destination);
+    note.start(start);
+    note.stop(start + .9);
+  }
+}
+function render() {
+  const seconds = Math.ceil(remaining / 1000);
+  const label = [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2,'0')).join(':');
+  find('time').textContent = label;
+  find('fill').style.width = remaining / durations[mode] * 100 + '%';
+  document.title = label + ' · ' + modes[mode].textContent + ' | 山间';
+  find('toggle').textContent = deadline ? '暂停' : !remaining ? '再来一轮' :
+    remaining < durations[mode] ? '继续' : mode ? '开始休息' : '开始专注';
+}
+function tick() {
+  updateDay();
+  if (!deadline) return;
+  remaining = Math.max(0, deadline - Date.now());
+  if (!remaining) {
+    deadline = 0;
+    if (!mode) {
+      find('count').textContent = ++count;
+      try { localStorage.setItem('mountain-focus', JSON.stringify({day,count})); } catch {}
+    }
+    find('status').textContent = mode ? '休息结束，准备好了吗？' : '完成一轮，起来走走吧';
+    chime();
+  }
+  render();
+}
+function reset(index) {
+  deadline = 0;
+  mode = index;
+  remaining = durations[mode];
+  document.body.classList.toggle('rest', mode > 0);
+  modes.forEach((button,i) => button.setAttribute('aria-pressed', i === mode));
+  find('status').textContent = mode ? '看向远处，放松双眼' : '把这段时间留给一件事';
+  render();
+}
+modes.forEach((button,i) => button.onclick = () => { if (mode !== i) reset(i); });
+find('reset').onclick = () => reset(mode);
+find('toggle').onclick = () => {
+  if (deadline) {
+    tick();
+    if (!deadline) return;
+    deadline = 0;
+    find('status').textContent = '已暂停';
+  } else {
+    try { sound ??= new AudioContext(); sound.resume(); } catch {}
+    if (!remaining) remaining = durations[mode];
+    deadline = Date.now() + remaining;
+    find('status').textContent = mode ? '慢慢呼吸，放松肩膀' : '专注当下';
+  }
+  render();
+};
+document.addEventListener('visibilitychange', tick);
+setInterval(tick, 500);
+updateDay();
+render();
+</script>
+</html>
